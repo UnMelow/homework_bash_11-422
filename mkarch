@@ -1,0 +1,62 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+usage() {
+  echo "Usage: $0 -d DIR_PATH -n NAME" >&2
+  exit 2
+}
+
+DIR="" NAME=""
+while getopts ":d:n:h" opt; do
+  case "$opt" in
+    d) DIR=$OPTARG ;;
+    n) NAME=$OPTARG ;;
+    h) usage ;;
+    \?) echo "Unknown option: -$OPTARG" >&2; usage ;;
+    :)  echo "Option -$OPTARG requires an argument" >&2; usage ;;
+  esac
+done
+
+[[ -n "$DIR" && -n "$NAME" ]] || usage
+[[ -d "$DIR" ]] || { echo "Error: '$DIR' is not a directory" >&2; exit 1; }
+[[ ! -e "$NAME" ]] || { echo "Error: '$NAME' already exists" >&2; exit 1; }
+
+TMP_TGZ="$(mktemp -t mkarch.XXXXXX.tar.gz)"
+DIR_ABS="$(readlink -f "$DIR")"
+DIR_PARENT="$(dirname "$DIR_ABS")"
+DIR_BASE="$(basename "$DIR_ABS")"
+
+tar -C "$DIR_PARENT" -czf "$TMP_TGZ" "$DIR_BASE"
+
+cat > "$NAME" <<'EXTRACTOR'
+#!/usr/bin/env bash
+set -euo pipefail
+
+outdir="."
+usage(){ echo "Usage: $0 [-o OUTPUT_DIR]"; exit 2; }
+
+while getopts ":o:h" opt; do
+  case "$opt" in
+    o) outdir="$OPTARG" ;;
+    h) usage ;;
+    \?) echo "Unknown option: -$OPTARG" >&2; usage ;;
+    :)  echo "Option -$OPTARG requires an argument" >&2; usage ;;
+  esac
+done
+
+mkdir -p "$outdir"
+
+awk '/^__ARCHIVE_BELOW__$/ {f=1; next} f {print}' "$0" \
+  | base64 -d \
+  | tar -xz -C "$outdir" -f -
+
+exit 0
+__ARCHIVE_BELOW__
+EXTRACTOR
+
+base64 -w 0 "$TMP_TGZ" >> "$NAME"
+echo >> "$NAME"
+chmod a+x "$NAME"
+rm -f "$TMP_TGZ"
+
+echo "Created self-extracting archive: ./$(basename "$NAME")"

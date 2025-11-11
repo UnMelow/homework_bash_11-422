@@ -1,0 +1,99 @@
+#!/usr/bin/env bash
+
+A=(8 7 6 5 4 3 2 1)
+B=()
+C=()
+
+move_count=1
+
+trap 'printf "\nДля завершения работы введите q или Q\n"' SIGINT
+
+print_stacks() {
+  echo "Ход № $move_count"
+  local max_height=8
+  local i name h idx val line
+  for ((i=max_height-1; i>=0; i--)); do
+    line=""
+    for name in A B C; do
+      declare -n S="$name"
+      h=${#S[@]}
+      if (( i < h )); then
+        idx=$((h - i - 1))
+        val=${S[$idx]}
+        line+="|$val|  "
+      else
+        line+="| |  "
+      fi
+    done
+    echo "$line"
+  done
+  echo "+-+  +-+  +-+"
+  echo " A    B    C"
+  echo
+}
+
+check_win_stack() {
+  declare -n S="$1"
+  ((${#S[@]}==8)) || return 1
+  local i
+  for ((i=0; i<8; i++)); do
+    [[ "${S[$i]}" == "$((8-i))" ]] || return 1
+  done
+  return 0
+}
+
+check_win() {
+  check_win_stack B && return 0
+  check_win_stack C && return 0
+  return 1
+}
+
+move_disk() {
+  local from_stack="$1" to_stack="$2"
+  declare -n FROM="$from_stack"
+  declare -n TO="$to_stack"
+
+  local n_from=${#FROM[@]}
+  (( n_from == 0 )) && { echo "Ошибка: стек $from_stack пуст!"; return 1; }
+
+  local from_disk=${FROM[$((n_from-1))]}
+  local n_to=${#TO[@]}
+  if (( n_to > 0 )); then
+    local to_disk=${TO[$((n_to-1))]}
+    (( from_disk > to_disk )) && { echo "Такое перемещение запрещено!"; return 1; }
+  fi
+
+  unset "FROM[$((n_from-1))]"
+  FROM=("${FROM[@]}")
+  TO+=("$from_disk")
+  return 0
+}
+
+while :; do
+  print_stacks
+
+  if check_win; then
+    echo "Поздравляем! Вы решили головоломку за $move_count ходов!"
+    exit 0
+  fi
+
+  read -r -p "Ход № $move_count (откуда, куда): " input
+
+  [[ "$input" =~ ^[qQ]$ ]] && { echo "Выход из игры."; exit 1; }
+
+  if [[ "$input" =~ ^([a-cA-C])[[:space:]]*([a-cA-C])$ ]]; then
+    from_stack="${BASH_REMATCH[1]^}"
+    to_stack="${BASH_REMATCH[2]^}"
+
+    if [[ "$from_stack" == "$to_stack" ]]; then
+      echo "Ошибка: нельзя перемещать диск в тот же стек!"
+      continue
+    fi
+
+    if move_disk "$from_stack" "$to_stack"; then
+      ((move_count++))
+    fi
+  else
+    echo "Ошибка ввода. Введите два имени стека (A, B, C) или q для выхода."
+  fi
+done

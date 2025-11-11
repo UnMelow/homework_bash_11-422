@@ -1,0 +1,146 @@
+#!/usr/bin/env bash
+# 15puzzle — bash 5.2+, Ubuntu 24.04+
+
+set +H   # важно: отключаем history expansion, чтобы '!' не вызывал event not found
+
+declare -a B          # поле: 0 = пустая клетка
+E=15                  # индекс пустой клетки
+STEP=0
+
+# ловим Ctrl+C — подсказываем как выйти
+trap 'printf "\nЧтобы выйти, введите q или Q.\n"; :' SIGINT
+
+# ---- рисуем поле: буфер + один printf ----
+draw() {
+  local out="" r c i v
+  out+=$'\n'
+  out+="Ход № $((STEP + 1))"$'\n\n'
+  out+="+-------------------+"$'\n'
+  for r in {0..3}; do
+    out+='|'
+    for c in {0..3}; do
+      i=$((r*4+c))
+      v=${B[i]}
+      if (( v == 0 )); then
+        out+='    '
+      else
+        out+="$(printf ' %2d ' "$v")"
+      fi
+      (( c < 3 )) && out+='|'
+    done
+    out+='|'$'\n'
+    (( r < 3 )) && out+='|-------------------|'$'\n'
+  done
+  out+="+-------------------+"$'\n\n'
+  printf '%s' "$out"
+}
+
+# ---- собрана ли головоломка ----
+solved() {
+  local i
+  for ((i=0;i<15;i++)); do
+    (( B[i] == i+1 )) || return 1
+  done
+  (( B[15] == 0 ))
+}
+
+# ---- соседи пустой клетки (индексы) ----
+neighbors() {
+  local r=$((E/4)) c=$((E%4))
+  (( r>0 )) && printf '%s\n' $((E-4))
+  (( r<3 )) && printf '%s\n' $((E+4))
+  (( c>0 )) && printf '%s\n' $((E-1))
+  (( c<3 )) && printf '%s\n' $((E+1))
+}
+
+# ---- список допустимых значений (через запятую) ----
+legal_values() {
+  local idx first=1 out=""
+  while read -r idx; do
+    if (( first )); then
+      out+="${B[idx]}"; first=0
+    else
+      out+=", ${B[idx]}"
+    fi
+  done < <(neighbors)
+  printf '%s' "$out"
+}
+
+# ---- перемешивание: случайные легальные ходы из собранного ----
+shuffle_walk() {
+  local i
+  for ((i=0;i<15;i++)); do B[i]=$((i+1)); done
+  B[15]=0; E=15
+
+  local prev=-1 k=200 idx
+  while ((k-- > 0)); do
+    local opts=()
+    while read -r idx; do
+      (( idx != prev )) && opts+=( "$idx" )
+    done < <(neighbors)
+    if ((${#opts[@]}==0)); then
+      while read -r idx; do opts+=( "$idx" ); done < <(neighbors)
+    fi
+    local pick=${opts[$((RANDOM % ${#opts[@]}))]}
+    prev=$E
+    local val=${B[pick]}
+    B[E]=$val; B[pick]=0; E=$pick
+  done
+  solved && shuffle_walk
+}
+
+# ---- пробуем сдвинуть фишку по её значению ----
+try_move() {
+  local val="$1" i idx
+  for ((i=0;i<16;i++)); do
+    if (( B[i] == val )); then idx=$i; break; fi
+  done
+  while read -r n; do
+    if (( n == idx )); then
+      B[E]=$val; B[idx]=0; E=$idx
+      return 0
+    fi
+  done < <(neighbors)
+  return 1
+}
+
+main() {
+  # приветствие (без '!' в двойных кавычках)
+  printf '%s' "=== ИГРА В 15 (ПЯТНАШКИ) ===
+Цель: расположить числа по порядку от 1 до 15
+Пустая ячейка — в правом нижнем углу
+Для выхода введите 'q'
+=============================
+"
+
+  shuffle_walk
+
+  while :; do
+    draw
+    if solved; then
+      printf 'Вы собрали головоломку за %d ходов.\n' "$STEP"
+      exit 0
+    fi
+
+    read -r -p "Ваш ход (q - выход): " inp || { printf '\n'; continue; }
+
+    case "$inp" in
+      q|Q) exit 1 ;;
+    esac
+
+    if ! [[ "$inp" =~ ^([1-9]|1[0-5])$ ]]; then
+      printf '%s\n' 'Неверный ввод! Введите число от 1 до 15 (соседнее с пустой) или q для выхода.'
+      continue
+    fi
+
+    if try_move "$inp"; then
+      ((STEP++))
+    else
+      allowed="$(legal_values)"
+      printf $'\nНеверный ход!\nНевозможно костяшку %s передвинуть на пустую ячейку.\nМожно выбрать: %s\n' \
+        "$inp" "$allowed"
+    fi
+  done
+}
+
+main

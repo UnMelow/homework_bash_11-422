@@ -1,0 +1,65 @@
+#!/usr/bin/env bash
+
+usage() {
+  echo "Usage:"
+  echo "  chsuf DIR OLD_SUFFIX NEW_SUFFIX"
+  echo "  chsuf --dir DIR --old OLD_SUFFIX --new NEW_SUFFIX"
+  exit 2
+}
+
+DIR="" OLD="" NEW=""
+
+if [[ "$#" -ge 3 && "$1" != --* ]]; then
+  DIR=$1; OLD=$2; NEW=$3
+else
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --dir|--path) [[ $# -ge 2 ]] || usage; DIR=$2; shift 2;;
+      --old)        [[ $# -ge 2 ]] || usage; OLD=$2; shift 2;;
+      --new)        [[ $# -ge 2 ]] || usage; NEW=$2; shift 2;;
+      -h|--help) usage;;
+      *) usage;;
+    esac
+  done
+fi
+
+[[ -n "$DIR" && -n "$OLD" && -n "$NEW" ]] || usage
+[[ -d "$DIR" ]] || { echo "Ошибка: '$DIR' не каталог" >&2; exit 1; }
+
+[[ "$OLD" =~ ^\.[^.]+$ ]] || { echo "Ошибка: старый суффикс некорректен: '$OLD'" >&2; exit 1; }
+[[ "$NEW" =~ ^\.[^.]+$ ]] || { echo "Ошибка: новый суффикс некорректен: '$NEW'" >&2; exit 1; }
+
+DIR_ABS=$(readlink -f -- "$DIR") || { echo "Ошибка: не могу получить путь '$DIR'" >&2; exit 1; }
+
+renamed=0
+skipped=0
+
+while IFS= read -r -d '' F; do
+  base=$(basename -- "$F")
+
+  if [[ $base == .* && $base != *.*.* ]]; then
+    ((skipped++))
+    continue
+  fi
+
+  if [[ $base == *"$OLD" ]]; then
+    newbase=${base/%"$OLD"/$NEW}
+    if [[ "$newbase" != "$base" ]]; then
+      target=$(dirname -- "$F")/$newbase
+      if mv -n -- "$F" "$target"; then
+        echo "$F -> $target"
+        ((renamed++))
+      else
+        echo "Пропуск (существует цель?): $F" >&2
+        ((skipped++))
+      fi
+    else
+      ((skipped++))
+    fi
+  else
+    ((skipped++))
+  fi
+done < <(find "$DIR_ABS" -type f -print0)
+
+echo "Готово: переименовано $renamed, пропущено $skipped"
+exit 0

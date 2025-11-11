@@ -1,0 +1,71 @@
+#!/usr/bin/env bash
+
+RED=$'\e[31m'
+GREEN=$'\e[32m'
+RESET=$'\e[0m'
+
+# Статистика и история (кольцевой буфер на 10 элементов)
+step=0
+wins=0
+total=0
+
+BUF_SIZE=10
+buf_n=0      # сколько фактически элементов в буфере (<=10)
+buf_i=0      # индекс для следующей записи
+declare -a BUF_VAL
+declare -a BUF_OK    # 1 — угадал, 0 — нет
+
+push_hist() {
+  BUF_VAL[buf_i]=$1
+  BUF_OK[buf_i]=$2
+  buf_i=$(( (buf_i + 1) % BUF_SIZE ))
+  (( buf_n < BUF_SIZE )) && buf_n=$((buf_n + 1))
+}
+
+print_hist() {
+  printf "Numbers: "
+  for ((k=0; k<buf_n; k++)); do
+    idx=$(( (buf_i - buf_n + k + BUF_SIZE) % BUF_SIZE ))
+    if (( BUF_OK[idx] == 1 )); then
+      printf "%s%s%s " "$GREEN" "${BUF_VAL[idx]}" "$RESET"
+    else
+      printf "%s%s%s " "$RED" "${BUF_VAL[idx]}" "$RESET"
+    fi
+  done
+  printf "\n"
+}
+
+while true; do
+  secret=${RANDOM: -1}
+  step=$((step + 1))
+
+  echo "Step: $step"
+
+  while true; do
+    read -r -p "Please enter number from 0 to 9 (q - quit): " input
+    [[ $input == q ]] && exit 0
+    if [[ $input =~ ^[0-9]$ ]]; then
+      guess=$input
+      break
+    else
+      echo "Not valid input. Please repeat."
+    fi
+  done
+
+  total=$((total + 1))
+  if [[ "${guess}" == "${secret}" ]]; then
+    echo "Hit! My number: $secret"
+    wins=$((wins + 1))
+    push_hist "$secret" 1
+  else
+    echo "Miss! My number: $secret"
+    push_hist "$secret" 0
+  fi
+
+  hit_pct=$(( wins * 100 / total ))
+  miss_pct=$(( 100 - hit_pct ))
+  echo "Hit: ${hit_pct}% Miss: ${miss_pct}%"
+
+  print_hist
+  echo
+done

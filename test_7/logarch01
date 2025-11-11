@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+outdir="."
+usage(){ echo "Usage: $0 [-o OUTPUT_DIR]"; exit 2; }
+
+while getopts ":o:h" opt; do
+  case "$opt" in
+    o) outdir="$OPTARG" ;;
+    h) usage ;;
+    \?) echo "Unknown option: -$OPTARG" >&2; usage ;;
+    :)  echo "Option -$OPTARG requires an argument" >&2; usage ;;
+  esac
+done
+
+mkdir -p "$outdir"
+
+awk '/^__ARCHIVE_BELOW__$/ {f=1; next} f {print}' "$0" \
+  | base64 -d \
+  | tar -xz -C "$outdir" -f -
+
+exit 0
+__ARCHIVE_BELOW__
+H4sIAAAAAAAAA+3ay07CQBQG4K55iu4NeM50LsjOd3Bvamh0AdpA8fL2driYgSAtDTMt9P9C0oUkrTn+M+dMLbJl8azvI5+oZIyyVzaK3OtOxIpJKkNCi4iYjKYoVl6famu1LNJFHEer93l28nsVP79Sxab+64sZFd9FPIz5wvewBdZanqi/3NRfKk6Yy/onLE0U04Wf46ie1z/9GgzafgZoj5v/xObfwz3W+Sf6P/9KHqz/whDyH8Rjni8+PrNpbH+/WJBQQ+by80TjCauJ1HdEE6IB1onb5Oafu5R/hfyHgPz3217/72kMrD3/SZUkgmz+GfNfGPv197MNVM9/f/UX2tj1XzKj/wviSP1Fm/U36/m/rL9A/UNw6/8wyn983OO88591/6cE+r8g0Nf12zb/nia/jXPWf5nY9Z+VTpD/ELb1T6XHv4Dq+V8fzv9lC4D6h1B3/p9msyLFTnFz3P7v4o3/VqPzP438h4Dzv35z8687lH/M/2Eg//226/99vfuzGvX/jPyHUDv/s/wN/f/tcfd/X2cAjfZ/Qv5DwP7fb27+x13KP87/gkD++23X//v631+rUf+P9z9B1M3/azqfo/+/Pe7+r7q0/2P+DwL7f7/t9n9f7/6s6vwrnP+1pG7+XzK8/gcAAAAAAAAAALg2v+dxijEAUAAA

@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+
+usage() { echo "Usage: stsuf DIR    или    stsuf --dir DIR"; exit 2; }
+
+DIR=""
+if [[ $# -ge 1 && "$1" != --* ]]; then
+  DIR=$1
+else
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --dir|--path) [[ $# -ge 2 ]] || usage; DIR=$2; shift 2;;
+      -h|--help) usage;;
+      *) usage;;
+    esac
+  done
+fi
+
+[[ -n "$DIR" ]] || usage
+[[ -d "$DIR" ]] || { echo "Ошибка: '$DIR' не каталог" >&2; exit 1; }
+
+declare -A CNT
+DIR_ABS=$(readlink -f -- "$DIR") || { echo "Ошибка пути" >&2; exit 1; }
+
+while IFS= read -r -d '' F; do
+  base=$(basename -- "$F")
+
+  # правило «точка в начале имени не запускает суффикс, если больше точек нет»
+  if [[ $base == .* && $base != *.*.* ]]; then
+    key="no suffix"
+  elif [[ $base == *.* ]]; then
+    key=".${base##*.}"
+  else
+    key="no suffix"
+  fi
+
+  CNT["$key"]=$(( ${CNT["$key"]:-0} + 1 ))
+done < <(find "$DIR_ABS" -type f -print0)
+
+# вывод по убыванию
+{
+  for k in "${!CNT[@]}"; do
+    printf '%d\t%s\n' "${CNT[$k]}" "$k"
+  done
+} | sort -rn | while IFS=$'\t' read -r n k; do
+  echo "$k: $n"
+done

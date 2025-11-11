@@ -1,0 +1,108 @@
+#!/usr/bin/env bash
+
+
+on_sigint() {
+  printf "\nЧтобы завершить, введите 'q' или 'Q'. Продолжаем.\n"
+}
+trap on_sigint SIGINT
+
+cat << 'EOF'
+********************************************************************************
+* Я загадал 4-значное число с неповторяющимися цифрами. На каждом ходу делайте *
+* попытку отгадать загаданное число. Попытка - это 4-значное число с           *
+* неповторяющимися цифрами.                                                    *
+********************************************************************************
+EOF
+
+generate_secret() {
+  local s="" d
+  # первая цифра 1..9
+  while :; do
+    d=$((RANDOM % 10))
+    (( d != 0 )) || continue
+    s="$d"
+    break
+  done
+  # ещё три любые, но не повторяющиеся
+  while ((${#s} < 4)); do
+    d=$((RANDOM % 10))
+    [[ $s == *"$d"* ]] && continue
+    s+="$d"
+  done
+  printf '%s' "$s"
+}
+
+valid_guess() {
+  local x="$1"
+  [[ $x =~ ^[1-9][0-9]{3}$ ]] || return 1
+  declare -A seen=()
+  local i ch
+  for ((i=0;i<4;i++)); do
+    ch="${x:i:1}"
+    [[ ${seen[$ch]+yes} ]] && return 1
+    seen[$ch]=1
+  done
+  return 0
+}
+
+print_history() {
+  local n="${#H_GUESS[@]}" i
+  echo
+  echo "История ходов:"
+  for ((i=0;i<n;i++)); do
+    printf "%d. %s (Коров - %d Быков - %d)\n" \
+      "$((i+1))" "${H_GUESS[i]}" "${H_COWS[i]}" "${H_BULLS[i]}"
+  done
+  echo
+}
+
+score() {
+  local secret="$1" guess="$2"
+  local bulls=0 cows=0 i g s
+  for ((i=0;i<4;i++)); do
+    g="${guess:i:1}"
+    s="${secret:i:1}"
+    if [[ $g == "$s" ]]; then
+      ((bulls++))
+    elif [[ $secret == *"$g"* ]]; then
+      ((cows++))
+    fi
+  done
+  printf '%s %s' "$cows" "$bulls"
+}
+
+SECRET="$(generate_secret)"
+try_no=0
+
+declare -a H_GUESS=()
+declare -a H_COWS=()
+declare -a H_BULLS=()
+
+while :; do
+  try_no=$((try_no + 1))
+  read -r -p "Попытка ${try_no}: " input || { echo; continue; }
+
+  case "$input" in
+    q|Q) exit 1 ;;
+  esac
+
+  if ! valid_guess "$input"; then
+    echo "Ошибка: нужно ввести 4-значное число без повторяющихся цифр (первая цифра не 0). Повторите ввод."
+    try_no=$((try_no - 1)) # не считаем невалидный ввод как попытку
+    continue
+  fi
+
+  # оценка
+  read -r cows bulls < <(score "$SECRET" "$input")
+  echo "Коров - ${cows} Быков - ${bulls}"
+  H_GUESS+=( "$input" )
+  H_COWS+=( "$cows" )
+  H_BULLS+=( "$bulls" )
+
+  print_history
+
+  if [[ "$input" == "$SECRET" ]]; then
+    echo "Поздравляю! Вы угадали число ${SECRET}."
+    exit 0
+  fi
+done

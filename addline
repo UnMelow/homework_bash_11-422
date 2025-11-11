@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+
+usage(){ echo "Usage: addline DIR  |  addline --dir DIR"; exit 2; }
+
+DIR=""
+if [[ $# -ge 1 && "$1" != --* ]]; then
+  DIR=$1
+else
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --dir|--path) [[ $# -ge 2 ]] || usage; DIR=$2; shift 2;;
+      -h|--help) usage;;
+      *) usage;;
+    esac
+  done
+fi
+
+[[ -n "$DIR" ]] || usage
+[[ -d "$DIR" ]] || { echo "Ошибка: '$DIR' не каталог" >&2; exit 1; }
+
+user=$(id -un)
+ts=$(date -Iseconds)
+
+# работаем в каталоге, используем filename expansion *.txt
+cd -- "$DIR" || { echo "Ошибка: не могу войти в '$DIR'" >&2; exit 1; }
+shopt -s nullglob
+
+for f in *.txt; do
+  [[ -f "$f" ]] || continue
+  [[ -w "$f" ]] || { echo "Пропуск (нет прав на запись): $PWD/$f" >&2; continue; }
+  tmp=$(mktemp -p . .addline.XXXXXX) || { echo "Ошибка mktemp для $f" >&2; continue; }
+  printf 'Approved %s %s\n' "$user" "$ts" > "$tmp" || { rm -f -- "$tmp"; continue; }
+  cat -- "$f" >> "$tmp" || { rm -f -- "$tmp"; continue; }
+  mv -f -- "$tmp" "$f" || { rm -f -- "$tmp"; continue; }
+  echo "OK: $PWD/$f"
+done
+
+exit 0
